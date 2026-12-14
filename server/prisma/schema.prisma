@@ -1,0 +1,133 @@
+// AI Finance Tracker — Prisma schema for MySQL 8+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionSource {
+  MANUAL
+  AI
+  IMPORT
+}
+
+enum BudgetPeriod {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum InsightType {
+  SPENDING_PATTERN
+  BUDGET_ALERT
+  SAVING_SUGGESTION
+  ANOMALY
+  MONTHLY_SUMMARY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  currency     String   @default("USD") @db.VarChar(3)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  categories   Category[]
+  transactions Transaction[]
+  budgets      Budget[]
+  insights     AIInsight[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String          @id @default(cuid())
+  userId    String
+  name      String          @db.VarChar(64)
+  type      TransactionType
+  color     String          @default("#6366f1") @db.VarChar(9)
+  icon      String          @default("tag") @db.VarChar(32)
+  isDefault Boolean         @default(false)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@unique([userId, name, type])
+  @@index([userId])
+  @@map("categories")
+}
+
+model Transaction {
+  id           String            @id @default(cuid())
+  userId       String
+  categoryId   String?
+  amount       Decimal           @db.Decimal(12, 2)
+  type         TransactionType
+  description  String?           @db.VarChar(255)
+  merchant     String?           @db.VarChar(128)
+  date         DateTime          @default(now())
+  source       TransactionSource @default(MANUAL)
+  aiConfidence Float?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  user     User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  insights AIInsight[]
+
+  @@index([userId, date])
+  @@index([userId, type, date])
+  @@index([categoryId])
+  @@map("transactions")
+}
+
+model Budget {
+  id         String       @id @default(cuid())
+  userId     String
+  categoryId String
+  amount     Decimal      @db.Decimal(12, 2)
+  period     BudgetPeriod @default(MONTHLY)
+  startDate  DateTime
+  endDate    DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId, period, startDate])
+  @@index([userId])
+  @@map("budgets")
+}
+
+model AIInsight {
+  id            String      @id @default(cuid())
+  userId        String
+  transactionId String?
+  type          InsightType
+  title         String      @db.VarChar(128)
+  content       String      @db.Text
+  metadata      Json?
+  createdAt     DateTime    @default(now())
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, type])
+  @@map("ai_insights")
+}
